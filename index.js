@@ -1,57 +1,79 @@
-const yargs = require("yargs");
-const chalk = require("chalk");
-const notes = require("./notes");
+const fs = require('fs');
+const path = require('path');
 
-yargs.command({
-  command: "add",
-  describe: "Add new note to list",
-  builder: {
-    text: {
-      describe: "Note text",
-      demandOption: true,
-      type: "string",
-    },
-  },
-  handler: (argv) => {
-    const note = notes.addNote(argv.text);
-    console.log(chalk.green(`Note added with ID: ${note.id}`));
-  },
-});
+// Путь к файлу для хранения заметок
+const notesFilePath = path.join(__dirname, 'notes.json');
 
-yargs.command({
-  command: "list",
-  describe: "Print all notes",
-  handler: () => {
-    const notesList = notes.getNotes();
-    console.log(chalk.blue("Here is the list of notes:"));
-    if (notesList.length === 0) {
-      console.log(chalk.yellow("No notes found."));
-    } else {
-      notesList.forEach((note) => {
-        console.log(`${note.id} ${note.text}`);
-      });
+// Загружаем заметки из файла
+function loadNotes() {
+    try {
+        const data = fs.readFileSync(notesFilePath, 'utf8');
+        return JSON.parse(data);
+    } catch (err) {
+        return [];
     }
-  },
-});
+}
 
-yargs.command({
-  command: "remove",
-  describe: "Remove note by id",
-  builder: {
-    id: {
-      describe: "Note ID",
-      demandOption: true,
-      type: "string",
-    },
-  },
-  handler: (argv) => {
-    const success = notes.removeNote(argv.id);
-    if (success) {
-      console.log(chalk.green(`Note with ID ${argv.id} removed successfully.`));
+// Сохраняем заметки в файл
+function saveNotes(notes) {
+    fs.writeFileSync(notesFilePath, JSON.stringify(notes, null, 2), 'utf8');
+}
+
+// Функция для добавления заметки
+function addNote(text) {
+    const notes = loadNotes();
+    const id = notes.length > 0 ? Math.max(...notes.map(note => note.id)) + 1 : 1;
+    const note = { id, text };
+    notes.push(note);
+    saveNotes(notes);
+    console.log(`Note added with ID: ${id}`);
+}
+
+// Функция для удаления заметки по ID
+function removeNote(id) {
+    const notes = loadNotes();
+    const index = notes.findIndex(note => note.id === id);
+    if (index !== -1) {
+        notes.splice(index, 1);
+        saveNotes(notes);
+        console.log(`Note with ID ${id} has been removed.`);
     } else {
-      console.log(chalk.red(`Note with ID ${argv.id} not found.`));
+        console.log(`Note with ID ${id} not found.`);
     }
-  },
-});
+}
 
-yargs.parse();
+// Функция для вывода всех заметок с их ID
+function listNotes() {
+    const notes = loadNotes();
+    if (notes.length === 0) {
+        console.log("No notes available.");
+    } else {
+        console.log("Here is the list of notes:");
+        notes.forEach(note => {
+            console.log(`${note.id} ${note.text}`);
+        });
+    }
+}
+
+// Обработка команд
+const command = process.argv[2];
+
+switch (command) {
+    case 'add':
+        const noteText = process.argv.slice(3).join(' ');
+        addNote(noteText);
+        break;
+    case 'list':
+        listNotes();
+        break;
+    case 'remove':
+        const idToRemove = parseInt(process.argv[3].split('=')[1]);
+        if (!isNaN(idToRemove)) {
+            removeNote(idToRemove);
+        } else {
+            console.log("Invalid ID format. Use --id=<note_id>.");
+        }
+        break;
+    default:
+        console.log("Unknown command.");
+}
